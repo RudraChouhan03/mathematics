@@ -12,7 +12,10 @@ export const EVENT_META = {
   deadlineShort: '19 December 2026',
   eligibility: 'Open to all students of ICFAI University Jharkhand.',
   motto: 'The Man Who Knew Infinity. Let the Maths Spirit Lead!',
-  bootstrapAdminEmail: 'rudrachouhan0305@gmail.com',
+  bootstrapAdminEmails: [
+    'rudrachouhan0305@gmail.com',
+    'nisunishant21@gmail.com',
+  ] as readonly string[],
   uidPlaceholder: '23STUCJHD01XXX',
   treasureHuntMinPlayers: 3,
   treasureHuntMaxPlayers: 4,
@@ -246,7 +249,7 @@ export const FIELD_LIMITS = {
 export const VALIDATION_PATTERNS = {
   email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   mobile: /^[0-9]{10}$/,
-  enrollment: /^[A-Za-z0-9/\-_.\s]+$/,
+  enrollment: /^[A-Z0-9/\-_.\s]+$/,
 } as const;
 
 export function normalizeEnrollment(raw: string): string {

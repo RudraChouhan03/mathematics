@@ -48,6 +48,7 @@ function PortalShell() {
   const [eventConfig, setEventConfig] = useState<EventConfig>(DEFAULT_EVENT_CONFIG);
   const [draft, setDraft] = useState<RegistrationFormDraft>(INITIAL_DRAFT);
   const [existingRegistration, setExistingRegistration] = useState<RegistrationRecord | null>(null);
+  const [justSubmitted, setJustSubmitted] = useState(false);
   const [loadingRegistration, setLoadingRegistration] = useState(false);
 
   useEffect(() => {
@@ -101,7 +102,7 @@ function PortalShell() {
     if (
       user.email &&
       user.emailVerified &&
-      user.email.toLowerCase() === EVENT_META.bootstrapAdminEmail.toLowerCase()
+      EVENT_META.bootstrapAdminEmails.includes(user.email.toLowerCase())
     ) {
       setIsAdmin(true);
       setCheckingAdmin(false);
@@ -146,6 +147,7 @@ function PortalShell() {
         if (cancelled) return;
         if (snap.exists()) {
           const data = snap.data();
+          setJustSubmitted(false);
           setExistingRegistration({
             id: snap.id,
             uid: String(data.uid || snap.id),
@@ -205,11 +207,17 @@ function PortalShell() {
     setAuthError(null);
     await signOut(auth);
     setExistingRegistration(null);
+    setJustSubmitted(false);
     setDraft(INITIAL_DRAFT);
   }, []);
 
   const navigateTo = useCallback((view: PortalView) => {
-    setActiveView(view);
+    setActiveView((prev) => {
+      if (prev === 'register' && view !== 'register') {
+        setJustSubmitted(false);
+      }
+      return view;
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -283,8 +291,12 @@ function PortalShell() {
             draft={draft}
             onChangeDraft={setDraft}
             existingRegistration={existingRegistration}
+            justSubmitted={justSubmitted}
             loadingRegistration={loadingRegistration}
-            onRegistrationSaved={setExistingRegistration}
+            onRegistrationSaved={(record, isNewSubmission) => {
+              setJustSubmitted(isNewSubmission);
+              setExistingRegistration(record);
+            }}
             onBackToOverview={() => navigateTo('overview')}
           />
         )}

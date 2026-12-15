@@ -157,6 +157,12 @@ export function EventShowcase({
                 </div>
               </dl>
 
+              <p className="text-xs font-medium text-[#0B1F52] bg-[#B91C1C]/[0.07] border-l-4 border-[#B91C1C] px-3.5 py-2.5 rounded-r-lg">
+                <strong className="font-bold text-[#B91C1C]">Important:</strong> You can fill and
+                submit the registration form <strong>only once</strong> — please select all
+                competitions you want to participate in within a single response.
+              </p>
+
               <div className="pt-1 flex flex-wrap items-center gap-3">
                 <button
                   type="button"

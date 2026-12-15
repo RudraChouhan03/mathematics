@@ -49,8 +49,9 @@ interface RegistrationFormProps {
   draft: RegistrationFormDraft;
   onChangeDraft: React.Dispatch<React.SetStateAction<RegistrationFormDraft>>;
   existingRegistration: RegistrationRecord | null;
+  justSubmitted: boolean;
   loadingRegistration: boolean;
-  onRegistrationSaved: (record: RegistrationRecord) => void;
+  onRegistrationSaved: (record: RegistrationRecord, isNewSubmission: boolean) => void;
   onBackToOverview: () => void;
 }
 
@@ -82,7 +83,7 @@ function validateStep1(draft: RegistrationFormDraft): ValidationErrors {
     enrollment.length > FIELD_LIMITS.enrollmentMax ||
     !VALIDATION_PATTERNS.enrollment.test(enrollment)
   ) {
-    errors.enrollmentNumber = `Enter a valid UID (e.g. ${EVENT_META.uidPlaceholder}).`;
+    errors.enrollmentNumber = `Enter a valid UID in CAPITAL LETTERS (e.g. ${EVENT_META.uidPlaceholder}).`;
   }
 
   const email = draft.collegeEmail.trim();
@@ -110,6 +111,67 @@ function validateStep1(draft: RegistrationFormDraft): ValidationErrors {
   return errors;
 }
 
+function normalizeName(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+function findTeamMemberConflict(
+  candidate: {
+    fullName: string;
+    enrollmentKey: string;
+    enrollmentNumber: string;
+    mobileNumber: string;
+    email: string;
+  },
+  draft: RegistrationFormDraft,
+  existingMembers: TeamMemberInfo[]
+): string | null {
+  const leaderKey = toEnrollmentDocKey(draft.enrollmentNumber);
+  const leaderName = normalizeName(draft.fullName);
+  const leaderMobile = draft.mobileNumber.trim();
+  const leaderEmail = normalizeEmail(draft.collegeEmail);
+
+  const candName = normalizeName(candidate.fullName);
+  const candMobile = candidate.mobileNumber.trim();
+  const candEmail = normalizeEmail(candidate.email);
+
+  if (leaderKey && candidate.enrollmentKey === leaderKey) {
+    return 'This UID matches Player 1 (you). Each team member must have a unique UID.';
+  }
+  if (leaderMobile && candMobile === leaderMobile) {
+    return 'This mobile number matches Player 1 (you). Each player must enter their own unique mobile number.';
+  }
+  if (leaderEmail && candEmail === leaderEmail) {
+    return 'This Email ID matches Player 1 (you). Each player must enter their own unique Email ID.';
+  }
+  if (leaderName && candName === leaderName) {
+    return 'This full name matches Player 1 (you). Each player in the team must be a distinct student.';
+  }
+
+  for (let i = 0; i < existingMembers.length; i++) {
+    const m = existingMembers[i];
+    const playerLabel = `Player ${i + 2}`;
+    if (m.enrollmentKey === candidate.enrollmentKey) {
+      return `UID ${normalizeEnrollment(candidate.enrollmentNumber)} is already used by ${playerLabel}. Each player must have a unique UID.`;
+    }
+    if (m.mobileNumber.trim() === candMobile) {
+      return `Mobile number ${candMobile} is already used by ${playerLabel}. Each player must have a unique mobile number.`;
+    }
+    if (normalizeEmail(m.email) === candEmail) {
+      return `Email ID ${candidate.email.trim()} is already used by ${playerLabel}. Each player must have a unique Email ID.`;
+    }
+    if (normalizeName(m.fullName) === candName) {
+      return `Full name "${candidate.fullName.trim()}" matches ${playerLabel}. Each player in the team must be a distinct student.`;
+    }
+  }
+
+  return null;
+}
+
 function validateStep2(
   draft: RegistrationFormDraft,
   leaderAlreadyInTreasureHunt: string | null
@@ -130,6 +192,16 @@ function validateStep2(
     }
     if (draft.teamMembers.length < MIN_TEAMMATES || draft.teamMembers.length > MAX_TEAMMATES) {
       errors.teamMembers = `Treasure Hunt 2.0 requires ${EVENT_META.treasureHuntMinPlayers} to ${EVENT_META.treasureHuntMaxPlayers} players total (you + ${MIN_TEAMMATES} to ${MAX_TEAMMATES} teammates).`;
+    } else {
+      for (let i = 0; i < draft.teamMembers.length; i++) {
+        const current = draft.teamMembers[i];
+        const priorMembers = draft.teamMembers.slice(0, i);
+        const conflict = findTeamMemberConflict(current, draft, priorMembers);
+        if (conflict) {
+          errors.teamMembers = `Player ${i + 2} (${current.fullName}): ${conflict} Remove and re-add with distinct details.`;
+          break;
+        }
+      }
     }
   }
 
@@ -160,6 +232,7 @@ export function RegistrationForm({
   draft,
   onChangeDraft,
   existingRegistration,
+  justSubmitted,
   loadingRegistration,
   onRegistrationSaved,
   onBackToOverview,
@@ -334,7 +407,7 @@ export function RegistrationForm({
     }
 
     const name = memberDraft.fullName.trim();
-    const uidRaw = memberDraft.enrollmentNumber.trim();
+    const uidRaw = memberDraft.enrollmentNumber.trim().toUpperCase();
     const course = memberDraft.course.trim();
     const semester = memberDraft.semester;
     const mobile = memberDraft.mobileNumber.trim();
@@ -349,7 +422,7 @@ export function RegistrationForm({
       uidRaw.length > FIELD_LIMITS.enrollmentMax ||
       !VALIDATION_PATTERNS.enrollment.test(uidRaw)
     ) {
-      setMemberError(`Enter a valid UID (e.g. ${EVENT_META.uidPlaceholder}).`);
+      setMemberError(`Enter a valid UID in CAPITAL LETTERS (e.g. ${EVENT_META.uidPlaceholder}).`);
       return;
     }
     if (!course) {
@@ -370,15 +443,20 @@ export function RegistrationForm({
     }
 
     const memberKey = toEnrollmentDocKey(uidRaw);
-    const leaderKey = toEnrollmentDocKey(draft.enrollmentNumber);
 
-    if (leaderKey && memberKey === leaderKey) {
-      setMemberError('You are already counted as Player 1 (Team Leader). Add a different teammate.');
-      return;
-    }
-
-    if (draft.teamMembers.some((m) => m.enrollmentKey === memberKey)) {
-      setMemberError(`UID ${normalizeEnrollment(uidRaw)} is already added to your team.`);
+    const duplicateDetailError = findTeamMemberConflict(
+      {
+        fullName: name,
+        enrollmentKey: memberKey,
+        enrollmentNumber: uidRaw,
+        mobileNumber: mobile,
+        email,
+      },
+      draft,
+      draft.teamMembers
+    );
+    if (duplicateDetailError) {
+      setMemberError(duplicateDetailError);
       return;
     }
 
@@ -467,7 +545,10 @@ export function RegistrationForm({
 
     const isTH = draft.competitions.includes('Treasure Hunt 2.0');
 
-    const cleanEnrollment = draft.enrollmentNumber.trim().slice(0, FIELD_LIMITS.enrollmentMax);
+    const cleanEnrollment = draft.enrollmentNumber
+      .trim()
+      .toUpperCase()
+      .slice(0, FIELD_LIMITS.enrollmentMax);
     const normalized = normalizeEnrollment(cleanEnrollment);
     const leaderKey = toEnrollmentDocKey(cleanEnrollment);
 
@@ -571,12 +652,54 @@ export function RegistrationForm({
 
       await batch.commit();
 
-      onRegistrationSaved({
-        id: user.uid,
-        ...payload,
-        submittedAt: null,
-      });
+      onRegistrationSaved(
+        {
+          id: user.uid,
+          ...payload,
+          submittedAt: null,
+        },
+        true
+      );
     } catch (err) {
+      try {
+        const existingSnap = await getDoc(doc(db, 'registrations', user.uid));
+        if (existingSnap.exists()) {
+          const data = existingSnap.data();
+          onRegistrationSaved(
+            {
+              id: existingSnap.id,
+              uid: String(data.uid || existingSnap.id),
+              authEmail: String(data.authEmail || ''),
+              fullName: String(data.fullName || ''),
+              enrollmentNumber: String(data.enrollmentNumber || ''),
+              enrollmentNormalized: String(data.enrollmentNormalized || ''),
+              collegeEmail: String(data.collegeEmail || ''),
+              mobileNumber: String(data.mobileNumber || ''),
+              department: String(data.department || ''),
+              semester: data.semester,
+              competitions: Array.isArray(data.competitions) ? data.competitions : [],
+              treasureHuntMode: data.treasureHuntMode === 'Team' ? 'Team' : '',
+              teamName: String(data.teamName || ''),
+              teamLeaderName: String(data.teamLeaderName || ''),
+              teamMembers: Array.isArray(data.teamMembers)
+                ? (data.teamMembers as TeamMemberInfo[])
+                : [],
+              teamMembersNames: String(data.teamMembersNames || ''),
+              teamMembersEnrollments: String(data.teamMembersEnrollments || ''),
+              posterTitle: String(data.posterTitle || ''),
+              treasureHuntDetails: String(data.treasureHuntDetails || ''),
+              additionalQueries: String(data.additionalQueries || ''),
+              declarationAccepted: Boolean(data.declarationAccepted),
+              submittedAt: data.submittedAt || null,
+            },
+            false
+          );
+          return;
+        }
+      } catch {
+        // Fall through to structured error handler below
+      }
+
       try {
         handleFirestoreError(err, OperationType.CREATE, registrationPath);
       } catch {
@@ -628,16 +751,33 @@ export function RegistrationForm({
         <div className="max-w-3xl mx-auto px-6">
           <div className="bg-white border border-slate-200 rounded-xl p-7 sm:p-9 print-receipt">
             <div className="pb-5 border-b border-slate-200">
-              <div className="flex items-center gap-2 text-emerald-700 text-xs font-semibold mb-1.5">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Registration Confirmed</span>
-              </div>
-              <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-slate-950">
-                Thank you for registering for National Mathematics Day 2026!
-              </h2>
-              <p className="mt-1.5 text-sm text-slate-600">
-                Your registration response has been successfully submitted.
-              </p>
+              {justSubmitted ? (
+                <>
+                  <div className="flex items-center gap-2 text-emerald-700 text-xs font-semibold mb-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Registration Confirmed</span>
+                  </div>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-slate-950">
+                    Thank you for registering for National Mathematics Day 2026!
+                  </h2>
+                  <p className="mt-1.5 text-sm text-slate-600">
+                    Your registration response has been successfully submitted.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 text-[#B91C1C] text-xs font-semibold mb-1.5">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>Already Registered</span>
+                  </div>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#0B1F52]">
+                    Already Registered — National Mathematics Day 2026
+                  </h2>
+                  <p className="mt-1.5 text-sm text-slate-700">
+                    Your registration details are already present. Below are the details.
+                  </p>
+                </>
+              )}
             </div>
 
             <div className="py-5 border-b border-slate-200 space-y-4">
@@ -691,7 +831,7 @@ export function RegistrationForm({
 
             <div className="py-5 border-b border-slate-200">
               <h3 className="text-xs font-semibold text-slate-500 mb-3">
-                Submitted Registration Summary
+                {justSubmitted ? 'Submitted Registration Summary' : 'Your Existing Registration Details'}
               </h3>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
                 <div>
@@ -844,6 +984,20 @@ export function RegistrationForm({
           </div>
         </div>
 
+        {/* Highlighted One-Response-Only Notice */}
+        <div
+          role="note"
+          className="mb-5 border-l-4 border-[#B91C1C] border border-[#B91C1C]/25 bg-[#B91C1C]/[0.06] rounded-r-xl rounded-l-sm p-3.5 sm:p-4 flex items-start gap-3"
+        >
+          <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5" />
+          <p className="text-xs sm:text-sm text-[#0B1F52] leading-relaxed">
+            <strong className="font-bold text-[#B91C1C]">Important — Only One Submission Allowed:</strong>{' '}
+            You can fill and submit this form <strong>only once</strong>. Please select{' '}
+            <strong>all competitions</strong> you wish to participate in within this single response
+            (editing or re-submitting is not permitted).
+          </p>
+        </div>
+
         {/* Closed Banner */}
         {isClosed && (
           <div className="mb-5 border border-red-200 bg-red-50/70 rounded-xl p-4 flex items-start gap-3">
@@ -958,7 +1112,7 @@ export function RegistrationForm({
                       htmlFor="enrollmentNumber"
                       className="block text-xs font-semibold text-slate-800"
                     >
-                      2. UID (Enrollment Number) <span className="text-red-700">*</span>
+                      2. UID (CAPITAL LETTERS) <span className="text-red-700">*</span>
                     </label>
                     {checkingLeaderUid && (
                       <span className="text-[11px] text-slate-400">Checking...</span>
@@ -969,14 +1123,16 @@ export function RegistrationForm({
                     type="text"
                     required
                     disabled={isClosed}
+                    autoCapitalize="characters"
                     maxLength={FIELD_LIMITS.enrollmentMax}
                     value={draft.enrollmentNumber}
                     onChange={(e) => {
-                      onChangeDraft((prev) => ({ ...prev, enrollmentNumber: e.target.value }));
+                      const upper = e.target.value.toUpperCase();
+                      onChangeDraft((prev) => ({ ...prev, enrollmentNumber: upper }));
                       setErrors((prev) => ({ ...prev, enrollmentNumber: undefined }));
                     }}
                     placeholder={EVENT_META.uidPlaceholder}
-                    className="w-full px-3.5 py-2 text-sm font-mono text-slate-950 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900 disabled:bg-slate-50"
+                    className="w-full px-3.5 py-2 text-sm font-mono uppercase text-slate-950 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900 disabled:bg-slate-50"
                   />
                   {errors.enrollmentNumber && (
                     <p className="mt-1 text-xs text-red-700">{errors.enrollmentNumber}</p>
@@ -1144,8 +1300,9 @@ export function RegistrationForm({
                 <h2 className="font-serif text-xl font-semibold text-slate-950">
                   Section B — Competition Registration
                 </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Select one, two, or all three competitions in this single response.
+                <p className="text-xs font-semibold text-[#B91C1C] mt-1">
+                  You can fill this form only once — select every competition you wish to participate
+                  in within this single response.
                 </p>
               </div>
 
@@ -1229,7 +1386,8 @@ export function RegistrationForm({
                       </h3>
                       <p className="text-xs text-slate-600 mt-0.5">
                         You are Player 1 (Team Leader). Add {MIN_TEAMMATES} to {MAX_TEAMMATES}{' '}
-                        teammates one at a time.
+                        teammates one at a time. Each player must have a unique Full Name, UID,
+                        Mobile Number, and Email ID.
                       </p>
                     </div>
                     <span
@@ -1346,17 +1504,19 @@ export function RegistrationForm({
                         <input
                           type="text"
                           aria-label="Teammate UID"
+                          autoCapitalize="characters"
                           maxLength={FIELD_LIMITS.enrollmentMax}
                           value={memberDraft.enrollmentNumber}
                           onChange={(e) => {
+                            const upper = e.target.value.toUpperCase();
                             setMemberDraft((prev) => ({
                               ...prev,
-                              enrollmentNumber: e.target.value,
+                              enrollmentNumber: upper,
                             }));
                             setMemberError(null);
                           }}
-                          placeholder={`UID (${EVENT_META.uidPlaceholder}) *`}
-                          className="w-full px-3 py-1.5 text-sm font-mono text-slate-950 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-900"
+                          placeholder={`UID in CAPITAL LETTERS (${EVENT_META.uidPlaceholder}) *`}
+                          className="w-full px-3 py-1.5 text-sm font-mono uppercase text-slate-950 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-900"
                         />
                         <select
                           aria-label="Teammate course"
@@ -1491,7 +1651,8 @@ export function RegistrationForm({
                   Section C — Final Details &amp; Declaration
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Add any optional details, verify your summary, and confirm your submission.
+                  Double-check all selected competitions below —{' '}
+                  <strong className="text-[#B91C1C]">you can submit this form only once</strong>.
                 </p>
               </div>
 

@@ -40,7 +40,10 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerifiedUser() && (
-        request.auth.token.email == 'rudrachouhan0305@gmail.com' ||
+        request.auth.token.email in [
+          'rudrachouhan0305@gmail.com',
+          'nisunishant21@gmail.com'
+        ] ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -112,7 +115,7 @@ service cloud.firestore {
         data.enrollmentNumber is string &&
         data.enrollmentNumber.size() >= 2 &&
         data.enrollmentNumber.size() <= 40 &&
-        data.enrollmentNumber.matches('^[A-Za-z0-9/\\-_\\.\\s]+$') &&
+        data.enrollmentNumber.matches('^[A-Z0-9/\\-_\\.\\s]+$') &&
         data.enrollmentNormalized is string &&
         data.enrollmentNormalized.size() >= 2 &&
         data.enrollmentNormalized.size() <= 40 &&
