@@ -1,0 +1,6 @@
+{
+  "name": "National Mathematics Day 2026 | ICFAI University Jharkhand",
+  "description": "Unified student registration portal and department organiser database for National Mathematics Day 2026 (Mathematics Olympiad, Poster Presentation, and Treasure Hunt 2.0) organised by the Department of Mathematics, Data and Actuarial Science, ICFAI University Jharkhand.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

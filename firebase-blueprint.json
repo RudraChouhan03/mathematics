@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "Registration": {
+      "title": "Student Registration",
+      "description": "A single unified registration submitted by a student of ICFAI University Jharkhand for one, two, or all three National Mathematics Day 2026 competitions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID of the student submitting the registration."
+        },
+        "authEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 150,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Google account email collected automatically upon sign-in."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Full name of the student as per college records."
+        },
+        "enrollmentNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9/\\-_\\.\\s]+$",
+          "description": "University Enrollment Number (UID) provided by the student."
+        },
+        "enrollmentNormalized": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9/\\-_\\.]+$",
+          "description": "Uppercase whitespace-stripped enrollment UID used for duplicate monitoring."
+        },
+        "collegeEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 150,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Student Email ID."
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{10}$",
+          "description": "10-digit mobile contact number."
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Course / Programme across Tech, Management, and Law."
+        },
+        "semester": {
+          "type": "string",
+          "enum": [
+            "Semester I",
+            "Semester II",
+            "Semester III",
+            "Semester IV",
+            "Semester V",
+            "Semester VI",
+            "Semester VII",
+            "Semester VIII",
+            "Semester IX",
+            "Semester X"
+          ],
+          "description": "Current semester of study (Semester I through Semester X)."
+        },
+        "competitions": {
+          "type": "array",
+          "description": "Selected competitions (1 to 3 items)."
+        },
+        "treasureHuntMode": {
+          "type": "string",
+          "enum": ["", "Team"],
+          "description": "Team-only mode when Treasure Hunt 2.0 is selected."
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Team name for Treasure Hunt 2.0."
+        },
+        "teamLeaderName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Team leader's full name (Player 1)."
+        },
+        "teamMembers": {
+          "type": "array",
+          "description": "Structured array of 2 to 3 additional team members (total 3 to 4 players including Team Leader)."
+        },
+        "teamMembersNames": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Summary of all team members' names."
+        },
+        "teamMembersEnrollments": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Summary of all team members' UIDs."
+        },
+        "posterTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional proposed poster title or topic for Poster Presentation."
+        },
+        "treasureHuntDetails": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500,
+          "description": "Formatted team roster summary for CSV export."
+        },
+        "additionalQueries": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional additional information or queries for the organising committee."
+        },
+        "declarationAccepted": {
+          "type": "boolean",
+          "description": "Mandatory declaration acknowledgement."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of registration submission."
+        }
+      },
+      "required": [
+        "uid",
+        "authEmail",
+        "fullName",
+        "enrollmentNumber",
+        "enrollmentNormalized",
+        "collegeEmail",
+        "mobileNumber",
+        "department",
+        "semester",
+        "competitions",
+        "treasureHuntMode",
+        "teamName",
+        "teamLeaderName",
+        "teamMembers",
+        "teamMembersNames",
+        "teamMembersEnrollments",
+        "posterTitle",
+        "treasureHuntDetails",
+        "additionalQueries",
+        "declarationAccepted",
+        "submittedAt"
+      ]
+    },
+    "TreasureHuntMemberClaim": {
+      "title": "Treasure Hunt 2.0 Member Lock",
+      "description": "PII-free uniqueness lock keyed by normalized student UID ensuring a student cannot be registered in Treasure Hunt 2.0 more than once while still allowing entry in other competitions.",
+      "type": "object",
+      "properties": {
+        "enrollmentKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-\\.]+$",
+          "description": "Normalized Firestore-safe student UID key."
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Name of the Treasure Hunt 2.0 team that registered this UID."
+        },
+        "registrationUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the parent registration document."
+        },
+        "registeredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of lock creation."
+        }
+      },
+      "required": ["enrollmentKey", "teamName", "registrationUid", "registeredAt"]
+    },
+    "EventConfig": {
+      "title": "Event Registration Settings",
+      "description": "Publicly readable registration availability and deadline schedule managed by the organising committee.",
+      "type": "object",
+      "properties": {
+        "isRegistrationOpen": {
+          "type": "boolean",
+          "description": "Whether the registration portal is currently accepting new submissions."
+        },
+        "deadlineIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40,
+          "description": "ISO-8601 timestamp for automatic registration closing."
+        },
+        "deadlineLabel": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80,
+          "description": "Human-readable deadline text shown across the registration portal."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who updated the settings."
+        }
+      },
+      "required": [
+        "isRegistrationOpen",
+        "deadlineIso",
+        "deadlineLabel",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "PublishingChecklist": {
+      "title": "Form Publishing Checklist",
+      "description": "Organiser pre-launch verification checklist tracking completion of all 12 release steps.",
+      "type": "object",
+      "properties": {
+        "completedIds": {
+          "type": "array",
+          "description": "Array of completed checklist step IDs (maximum 12 items)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who updated the checklist."
+        }
+      },
+      "required": ["completedIds", "updatedAt", "updatedBy"]
+    },
+    "AdminUser": {
+      "title": "Organising Committee Admin",
+      "description": "Explicitly authorised committee member granted access to the registration database and event settings.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 150,
+          "description": "Verified email address of the organising committee member."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["organiser"],
+          "description": "Administrative role within the department committee."
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/registrations/{uid}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Unified student registration records keyed by authenticated user UID."
+    },
+    "/treasureHuntMembers/{enrollmentKey}": {
+      "schema": { "$ref": "#/entities/TreasureHuntMemberClaim" },
+      "description": "PII-free uniqueness locks ensuring each student UID can participate in at most one Treasure Hunt 2.0 team."
+    },
+    "/settings/eventConfig": {
+      "schema": { "$ref": "#/entities/EventConfig" },
+      "description": "Single configuration document controlling registration availability and deadline."
+    },
+    "/settings/checklist": {
+      "schema": { "$ref": "#/entities/PublishingChecklist" },
+      "description": "Organiser-only 12-item pre-sharing checklist progress state."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted allowlist of additional organising committee UIDs."
+    }
+  }
+}

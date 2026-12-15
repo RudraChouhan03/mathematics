@@ -1,0 +1,337 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEnrollmentKey(key) {
+      return key is string && key.size() >= 2 && key.size() <= 40 && key.matches('^[A-Z0-9_\\-\\.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'rudrachouhan0305@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isRegistrationCurrentlyOpen() {
+      return !exists(/databases/$(database)/documents/settings/eventConfig) ||
+        get(/databases/$(database)/documents/settings/eventConfig).data.isRegistrationOpen == true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Synchronized verbatim with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidRegistration(data) {
+      return data.keys().hasAll([
+          'uid',
+          'authEmail',
+          'fullName',
+          'enrollmentNumber',
+          'enrollmentNormalized',
+          'collegeEmail',
+          'mobileNumber',
+          'department',
+          'semester',
+          'competitions',
+          'treasureHuntMode',
+          'teamName',
+          'teamLeaderName',
+          'teamMembers',
+          'teamMembersNames',
+          'teamMembersEnrollments',
+          'posterTitle',
+          'treasureHuntDetails',
+          'additionalQueries',
+          'declarationAccepted',
+          'submittedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'authEmail',
+          'fullName',
+          'enrollmentNumber',
+          'enrollmentNormalized',
+          'collegeEmail',
+          'mobileNumber',
+          'department',
+          'semester',
+          'competitions',
+          'treasureHuntMode',
+          'teamName',
+          'teamLeaderName',
+          'teamMembers',
+          'teamMembersNames',
+          'teamMembersEnrollments',
+          'posterTitle',
+          'treasureHuntDetails',
+          'additionalQueries',
+          'declarationAccepted',
+          'submittedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.authEmail is string &&
+        data.authEmail.size() >= 5 &&
+        data.authEmail.size() <= 150 &&
+        data.authEmail == request.auth.token.email &&
+        data.fullName is string &&
+        data.fullName.size() >= 2 &&
+        data.fullName.size() <= 120 &&
+        data.enrollmentNumber is string &&
+        data.enrollmentNumber.size() >= 2 &&
+        data.enrollmentNumber.size() <= 40 &&
+        data.enrollmentNumber.matches('^[A-Za-z0-9/\\-_\\.\\s]+$') &&
+        data.enrollmentNormalized is string &&
+        data.enrollmentNormalized.size() >= 2 &&
+        data.enrollmentNormalized.size() <= 40 &&
+        data.enrollmentNormalized.matches('^[A-Z0-9/\\-_\\.]+$') &&
+        data.collegeEmail is string &&
+        data.collegeEmail.size() >= 5 &&
+        data.collegeEmail.size() <= 150 &&
+        data.collegeEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        data.mobileNumber is string &&
+        data.mobileNumber.size() == 10 &&
+        data.mobileNumber.matches('^[0-9]{10}$') &&
+        data.department is string &&
+        data.department.size() >= 2 &&
+        data.department.size() <= 120 &&
+        data.semester is string &&
+        data.semester in [
+          'Semester I',
+          'Semester II',
+          'Semester III',
+          'Semester IV',
+          'Semester V',
+          'Semester VI',
+          'Semester VII',
+          'Semester VIII',
+          'Semester IX',
+          'Semester X'
+        ] &&
+        data.competitions is list &&
+        data.competitions.size() >= 1 &&
+        data.competitions.size() <= 3 &&
+        data.competitions[0] is string &&
+        data.competitions.hasOnly([
+          'Mathematics Olympiad',
+          'Poster Presentation',
+          'Treasure Hunt 2.0'
+        ]) &&
+        data.treasureHuntMode is string &&
+        data.treasureHuntMode in ['', 'Team'] &&
+        data.teamName is string &&
+        data.teamName.size() <= 100 &&
+        data.teamLeaderName is string &&
+        data.teamLeaderName.size() <= 120 &&
+        data.teamMembers is list &&
+        data.teamMembers.size() <= 3 &&
+        data.teamMembersNames is string &&
+        data.teamMembersNames.size() <= 500 &&
+        data.teamMembersEnrollments is string &&
+        data.teamMembersEnrollments.size() <= 500 &&
+        (!data.competitions.hasAny(['Treasure Hunt 2.0']) || (
+          data.treasureHuntMode == 'Team' &&
+          data.teamName.size() >= 1 &&
+          data.teamLeaderName.size() >= 1 &&
+          data.teamMembers.size() >= 2 &&
+          data.teamMembers.size() <= 3 &&
+          data.teamMembers[0] is map
+        )) &&
+        (data.competitions.hasAny(['Treasure Hunt 2.0']) || data.teamMembers.size() == 0) &&
+        data.posterTitle is string &&
+        data.posterTitle.size() <= 200 &&
+        data.treasureHuntDetails is string &&
+        data.treasureHuntDetails.size() <= 1500 &&
+        data.additionalQueries is string &&
+        data.additionalQueries.size() <= 1000 &&
+        data.declarationAccepted is bool &&
+        data.declarationAccepted == true &&
+        data.submittedAt is timestamp &&
+        data.submittedAt == request.time;
+    }
+
+    function isValidTreasureHuntClaim(data, enrollmentKey) {
+      return data.keys().hasAll([
+          'enrollmentKey',
+          'teamName',
+          'registrationUid',
+          'registeredAt'
+        ]) &&
+        data.keys().hasOnly([
+          'enrollmentKey',
+          'teamName',
+          'registrationUid',
+          'registeredAt'
+        ]) &&
+        isValidEnrollmentKey(data.enrollmentKey) &&
+        data.enrollmentKey == enrollmentKey &&
+        data.teamName is string &&
+        data.teamName.size() >= 1 &&
+        data.teamName.size() <= 100 &&
+        isValidId(data.registrationUid) &&
+        data.registrationUid == request.auth.uid &&
+        data.registeredAt is timestamp &&
+        data.registeredAt == request.time;
+    }
+
+    function isValidEventConfig(data) {
+      return data.keys().hasAll([
+          'isRegistrationOpen',
+          'deadlineIso',
+          'deadlineLabel',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'isRegistrationOpen',
+          'deadlineIso',
+          'deadlineLabel',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.isRegistrationOpen is bool &&
+        data.deadlineIso is string &&
+        data.deadlineIso.size() >= 10 &&
+        data.deadlineIso.size() <= 40 &&
+        data.deadlineLabel is string &&
+        data.deadlineLabel.size() >= 5 &&
+        data.deadlineLabel.size() <= 80 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidChecklist(data) {
+      return data.keys().hasAll(['completedIds', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['completedIds', 'updatedAt', 'updatedBy']) &&
+        data.completedIds is list &&
+        data.completedIds.size() <= 12 &&
+        data.completedIds.hasOnly([
+          'univ_dept',
+          'three_comps',
+          'student_details',
+          'multi_select',
+          'team_details',
+          'declaration_req',
+          'mobile_val',
+          'confirm_msg',
+          'test_submit',
+          'sheet_linked',
+          'qr_tested',
+          'deadline_verified'
+        ]) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Student Registrations (PII Isolated, 1 response per UID, immutable)
+    match /registrations/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        uid == request.auth.uid &&
+        isValidRegistration(incoming()) &&
+        isRegistrationCurrentlyOpen();
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 2. Treasure Hunt 2.0 Member Uniqueness Locks (PII-free, atomic with registration)
+    match /treasureHuntMembers/{enrollmentKey} {
+      allow get: if isSignedIn() && isValidEnrollmentKey(enrollmentKey);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidEnrollmentKey(enrollmentKey) &&
+        isValidTreasureHuntClaim(incoming(), enrollmentKey) &&
+        isRegistrationCurrentlyOpen() &&
+        existsAfter(/databases/$(database)/documents/registrations/$(request.auth.uid));
+      allow update: if false;
+      allow delete: if isValidEnrollmentKey(enrollmentKey) && isAdmin();
+    }
+
+    // 3. Public Event Schedule & Deadline Configuration
+    match /settings/eventConfig {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidEventConfig(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidEventConfig(incoming()) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isRegistrationOpen',
+          'deadlineIso',
+          'deadlineLabel',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    // 4. Organiser Publishing Checklist (Admin Only)
+    match /settings/checklist {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidChecklist(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidChecklist(incoming()) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'completedIds',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    // 5. Organising Committee Allowlist (Client writes strictly denied)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+  }
+}
